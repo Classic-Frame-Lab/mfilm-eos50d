@@ -15,6 +15,11 @@ on:
       - scripts/apply_50d_uifix1.py
       - scripts/apply_50d_uifix2.py
       - scripts/apply_50d_uifix3.py
+      - INSTALLATION.txt
+      - docs/SOURCE_AND_BUILD.md
+      - RELEASE_NOTES.md
+      - LICENSE
+      - THIRD_PARTY.md
   workflow_dispatch:
 jobs:
   candidate:
