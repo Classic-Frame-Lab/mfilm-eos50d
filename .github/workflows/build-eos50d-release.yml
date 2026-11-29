@@ -159,6 +159,7 @@ jobs:
       - name: Prepare camera-only download, matching GPL source and manifest
         run: |
           set -euxo pipefail
+          python3 scripts/normalize_uifix3_build_metadata.py review/uifix3-filmos.mo
           python3 - <<'PY'
           from pathlib import Path
           from hashlib import sha256
