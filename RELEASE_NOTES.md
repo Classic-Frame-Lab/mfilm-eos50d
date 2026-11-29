@@ -12,6 +12,12 @@ Unofficial community-built modification of HNGSeries M-Film 0.2.1.
 
 ### Important installation notes
 
+**Step 1 — official prerequisite (by HNGSeries):** [M-Film v0.2.1 complete camera ZIP for Canon EOS 50D / 1.0.9](https://github.com/HNGSeries/mfilm-canon-film-simulation/releases/download/v0.2.1/M-Film-camera-50D.109.zip). Install following the [original release instructions](https://github.com/HNGSeries/mfilm-canon-film-simulation/releases/tag/v0.2.1).
+
+**Step 2 — this community update:** [Classic Frame Lab UI-Fix3 module-only ZIP](https://github.com/Classic-Frame-Lab/mfilm-eos50d/releases/download/v4.8-uifix3-beta/ClassicFrameLab_EOS50D_UIFix3_Module_Only.zip). Back up the entire CF card, then replace only `ML/modules/filmos.mo` with the camera powered off.
+
+The original complete installer is hosted by HNGSeries; we do not redistribute it as our own asset.
+
 This is a **module-only update**, NOT a complete camera installer.
 
 **Prerequisite:** The original M-Film 0.2.1 camera edition must already be
