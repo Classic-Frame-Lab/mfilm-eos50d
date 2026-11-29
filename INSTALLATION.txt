@@ -1,0 +1,49 @@
+Classic Frame Lab | M-Film for Canon EOS 50D | UI-Fix3 Community Beta
+======================================================================
+
+ONLY FOR: Canon EOS 50D with Canon firmware version 1.0.9 (50D.109).
+NOT FOR: firmware 1.0.95, other Canon cameras, other firmware versions.
+
+MODULE-ONLY UPDATE. NOT A COMPLETE INSTALLER.
+Required: compatible existing installation of original M-Film 0.2.1
+for EOS 50D firmware 1.0.9, as supplied by its original author:
+https://github.com/HNGSeries/mfilm-canon-film-simulation
+
+The archive contains the replacement file ML/modules/filmos.mo only,
+plus this guide, GPL license, and attribution. It does NOT include
+Canon firmware, the original M-Film film LUT files, the paid desktop
+Darkrooms application, or any computer RAW converter.
+
+TO UPDATE:
+1. Power off the camera and remove its CompactFlash (CF) card.
+2. Back up the ENTIRE CF card to your computer before making changes.
+   Especially preserve ML/modules/filmos.mo, ML/SETTINGS and DCIM.
+3. Copy only ML/modules/filmos.mo from this ZIP over the existing
+   file with the same path on your CF card.
+4. Safely eject the CF card and return it to the powered-off camera.
+5. Turn on and confirm normal operation. Stop if anything fails.
+
+ROLLBACK:
+With camera off, remove the CF card and restore the original
+ML/modules/filmos.mo from YOUR backup. Do not repeatedly retry
+a failing installation.
+
+UI-Fix3 changes:
+- Film names now remain centered with adaptive widths.
+- Film / Shelf / Exposures controls moved lower left.
+- Trash/play symbols and Home / Prints hints larger and brighter.
+- DSLR shutter/aperture/frame, f, /36, battery icons brighter and larger.
+
+Built and simulated with the official pinned EOS 50D 1.0.9 source.
+The maintainer reported successful module update and boot on ONE EOS 50D.
+This does not establish universal compatibility or fresh-install safety.
+Use at your own risk; no warranty and no ongoing maintenance commitment.
+
+Expected file: ML/modules/filmos.mo
+Size: 285700 bytes
+SHA-256: d26b83756c784b1dba12221edaa35d52b899e25adfaae0ea2569ef83f44411cc
+
+Camera-side corresponding source: EOS50D_UIFix3_Camera_Source.zip
+Source license GPL-2.0. See LICENSE and THIRD_PARTY.md.
+Original software: HNGSeries M-Film 0.2.1, based on Magic Lantern.
+This is unofficial, not affiliated with Canon, HNGSeries or Magic Lantern.
