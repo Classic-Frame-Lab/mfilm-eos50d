@@ -17,6 +17,16 @@ Go to the [Releases](../../releases/tag/v4.8-uifix3-beta) section to obtain:
   build scripts, license and attribution.
 - `ClassicFrameLab_EOS50D_UIFix3_SHA256.txt`: file integrity verification.
 
+## First-time users: download the original M-Film first
+
+**Required original software (HNGSeries M-Film v0.2.1, EOS 50D firmware 1.0.9):**
+
+1. [Download the original M-Film v0.2.1 complete camera package](https://github.com/HNGSeries/mfilm-canon-film-simulation/releases/download/v0.2.1/M-Film-camera-50D.109.zip) — hosted by the original author. [Original release and credits](https://github.com/HNGSeries/mfilm-canon-film-simulation/releases/tag/v0.2.1).
+2. Install the original camera release following the original author's instructions. Back up your full CF card.
+3. [Download our UI-Fix3 module-only update](https://github.com/Classic-Frame-Lab/mfilm-eos50d/releases/download/v4.8-uifix3-beta/ClassicFrameLab_EOS50D_UIFix3_Module_Only.zip) and replace **only** `ML/modules/filmos.mo` after powering off and removing the CF card.
+
+**These are different downloads:** the original is the complete camera installation; UI-Fix3 is only a modified module, not a standalone installer. We link to the author's file rather than republishing it.
+
 ## Installation
 
 **This is not a clean-install package.** An existing M-Film **0.2.1** installation
