@@ -1,0 +1,229 @@
+name: Build Canon EOS 50D UI-Fix3 module and release
+on:
+  push:
+    paths:
+      - .github/workflows/build-eos50d-release.yml
+      - scripts/apply_red_frame_v3.py
+      - scripts/apply_red_frame_v4_1.py
+      - scripts/apply_red_frame_v4_2.py
+      - scripts/apply_red_frame_v4_3.py
+      - scripts/apply_red_frame_v4_4.py
+      - scripts/apply_red_frame_v4_5.py
+      - scripts/apply_red_frame_v4_6.py
+      - scripts/apply_red_frame_v4_7.py
+      - scripts/apply_red_frame_v4_8.py
+      - scripts/apply_50d_uifix1.py
+      - scripts/apply_50d_uifix2.py
+      - scripts/apply_50d_uifix3.py
+  workflow_dispatch:
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build requirements
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential make git zip unzip python3 gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi qemu-user python3-docutils python3-setuptools python3-numpy python3-segno
+      - name: Checkout pinned source trees
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/ml" "$GITHUB_WORKSPACE/review"
+          git clone https://github.com/HNGSeries/mfilm-canon-film-simulation.git "$HOME/ml/mfilm"
+          git -C "$HOME/ml/mfilm" checkout --detach 8de625ff36bdb5f4625f299affe4edd034d00ee8
+          test "$(tr -d '[:space:]' < "$HOME/ml/mfilm/VERSION")" = 0.2.1
+          git clone https://github.com/reticulatedpines/magiclantern_simplified.git "$HOME/ml/magiclantern_simplified"
+          git -C "$HOME/ml/magiclantern_simplified" checkout --detach ed3e7c0dfacfdeaf3349dee73edf9e3621217462
+      - name: Compile untouched M-Film reference
+        run: |
+          set -euxo pipefail
+          export ML_SRC="$HOME/ml/magiclantern_simplified"
+          bash "$HOME/ml/mfilm/ml-dev/build_fork.sh" 50D.109 > review/reference-build.log 2>&1 || { tail -100 review/reference-build.log; exit 1; }
+          OUT="$HOME/ml/mfilm/ml-dev/out/fork-50D.109"
+          test -s "$OUT/ML/modules/filmos.mo"
+          test -s "$OUT/autoexec.bin"
+          cp "$OUT/ML/modules/filmos.mo" review/reference-filmos.mo
+          cp "$OUT/autoexec.bin" review/reference-autoexec.bin
+          sha256sum review/reference-filmos.mo review/reference-autoexec.bin > review/reference-sha256.txt
+      - name: Build V4.8 with all four EOS 50D UI-Fix3 requirements
+        run: |
+          set -euxo pipefail
+          python3 scripts/apply_50d_uifix3.py "$HOME/ml/mfilm"
+          git -C "$HOME/ml/mfilm" diff --check
+          git -C "$HOME/ml/mfilm" diff --name-only | sort > review/source-changes.txt
+          printf 'ml-dev/filmos/fos_dark.c\nml-dev/filmos/fos_hud.c\nml-dev/filmos/fos_pages.c\nml-dev/filmos/fos_shelf.c\nml-dev/filmos/fos_ui.c\nml-dev/filmos/fos_ui.h\n' > review/expected-changes.txt
+          diff -u review/expected-changes.txt review/source-changes.txt
+          export ML_SRC="$HOME/ml/magiclantern_simplified"
+          bash "$HOME/ml/mfilm/ml-dev/build_fork.sh" 50D.109 > review/uifix3-build.log 2>&1 || { tail -100 review/uifix3-build.log; exit 1; }
+          OUT="$HOME/ml/mfilm/ml-dev/out/fork-50D.109"
+          cp "$OUT/ML/modules/filmos.mo" review/uifix3-filmos.mo
+          cp "$OUT/autoexec.bin" review/uifix3-autoexec.bin
+          test -s review/uifix3-filmos.mo
+          if cmp -s review/reference-autoexec.bin review/uifix3-autoexec.bin; then echo "autoexec: byte-for-byte same" > review/autoexec-comparison.txt; else echo "autoexec: non-identical build; NOT packaged or replaced by candidate" > review/autoexec-comparison.txt; fi
+          ! cmp -s review/reference-filmos.mo review/uifix3-filmos.mo
+          sha256sum review/uifix3-filmos.mo review/uifix3-autoexec.bin > review/uifix3-sha256.txt
+      - name: Check ELF, symbols and current side panel bounds
+        run: |
+          set -euxo pipefail
+          arm-none-eabi-readelf -hSW review/uifix3-filmos.mo > review/uifix3-elf.txt
+          arm-none-eabi-size -A review/reference-filmos.mo review/uifix3-filmos.mo > review/module-sections.txt
+          if arm-none-eabi-readelf -SW review/uifix3-filmos.mo | grep -Eq '\.ARM\.(exidx|extab)'; then
+            echo "Forbidden unwind sections"; exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          src=(Path.home()/"ml/mfilm/ml-dev/filmos/fos_shelf.c").read_text()
+          status=(Path.home()/"ml/mfilm/ml-dev/filmos/fos_ui.c").read_text()
+          assert 'y0 = 382, w = 158, height = 62' in src
+          assert 'base = y0 + 16 + i * 20' in src
+          assert 8 + 158 < 174 and 382 + 62 == 444
+          assert 'base = y0 + 16 + i * 20' in src
+          assert 'shelf_side_hints();' in src
+          assert 'film_name_font(f->name)' in src
+          assert '#define FILM_INFO_CX (FOS_W / 2)' in src
+          assert 'FILM_INFO_CX + xo, NAME_Y' in src
+          hud=(Path.home()/'ml/mfilm/ml-dev/filmos/fos_hud.c').read_text()
+          assert 'const int play_x = hx - 38' in hud
+          assert 'const int bin_x = hx - 41' in hud
+          assert 'FOS_KEY_TRASH "  Home     PLAY  Prints"' not in hud
+          assert 'film_status = title && (strcmp(title, "FILM") == 0' in status
+          assert "shelf_keycap_bright" in src
+          assert "int x = (FOS_W - need) / 2" in src
+          assert "fos_fill(cv, x0, y0 + height - 6, 22" in src
+          assert "fos_fill(cv, 0, HINTS_Y, FOS_W, FOS_H - HINTS_Y, FC(RAMP_GRAY, 0))" in src
+          assert "#define C_TEXT2     FC(RAMP_GRAY, 220)" in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_ui.h").read_text()
+          assert "text_gray(&fos_font_lg, col[i], 134, names[i], 96, 0)" in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_hud.c").read_text()
+          assert "g == group ? C_ACCENT : C_TEXT" in src
+          assert "fos_rrect(cv, x0, y0, w, height, 10, FC(RAMP_GRAY, 0), OPAQUE)" in src
+          assert "home_explanation(" in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_pages.c").read_text()
+          assert "static void preview_about()" in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_pages.c").read_text()
+          roll=(Path.home()/"ml/mfilm/ml-dev/filmos/fos_pages.c").read_text()
+          assert "const int total = ui_roll.exposures > 0 ? ui_roll.exposures : 36;" in roll
+          assert "fos_text_c(cv, &fos_font_num, DIAL_CX, DIAL_CY + 26, b, C_TEXT, OPAQUE, 0)" in roll
+          assert "static void sheet_body(" in status
+          assert "fos_text_c(cv, &fos_font_md, 360, 254" in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_dark.c").read_text()
+          assert 'strcmp(title, "HOME")' in status
+          assert 'strcmp(title, "DARKROOM")' in status
+          assert 'strcmp(title, "SETTINGS")' in status
+          assert 'text_gray(&fos_font_lg, 20, my + 8, "UNDER", 96, 0)' in (Path.home()/"ml/mfilm/ml-dev/filmos/fos_hud.c").read_text()
+          PY
+      - name: Prepare staged replacement and documented rollback
+        run: |
+          set -euxo pipefail
+          mkdir -p review/staging/ML/modules review/staging/rollback
+          cp review/uifix3-filmos.mo review/staging/ML/modules/filmos.mo
+          cp review/reference-filmos.mo review/staging/rollback/reference-filmos.mo
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          root=Path("review")
+          checks={x.name:{"bytes":x.stat().st_size,"sha256":hashlib.sha256(x.read_bytes()).hexdigest()} for x in (root/"uifix3-filmos.mo",root/"reference-filmos.mo",root/"uifix3-autoexec.bin",root/"reference-autoexec.bin")}
+          # Only the V4.8 module is packaged. Never install or replace an autoexec binary.
+          info={"camera":"Canon EOS 50D","firmware":"1.0.9","mfilm_version":"0.2.1","status":"REVIEW ONLY - untested on actual camera; baseline V4.8 preserved","source_commit":"8de625ff36bdb5f4625f299affe4edd034d00ee8","magic_lantern_commit":"ed3e7c0dfacfdeaf3349dee73edf9e3621217462","checks":checks}
+          (root/"staging"/"SHA256-MANIFEST.json").write_text(json.dumps(info,indent=2)+"\n")
+          (root/"staging"/"READ_FIRST.txt").write_text(
+          "M-Film V4.8 UI-Fix3 EOS 50D 1.0.9: REVIEW CANDIDATE ONLY.\n"
+          "The module has not been tested on a real Canon EOS 50D.\n"
+          "Do NOT copy this to a camera merely because the workflow passed.\n"
+          "This is a MODULE-ONLY replacement for an existing compatible M-Film 0.2.1 setup.\n"
+          "It is NOT a full installation: no autoexec.bin / ML-SETUP.FIR supplied.\n"
+          "First make an offline backup of the COMPLETE memory card, especially ML/modules/filmos.mo, ML/SETTINGS, and DCIM.\n"
+          "The rollback/reference-filmos.mo was built from the pinned clean source; it may differ from the exact module already installed on your card. Prefer YOUR original backed-up module for rollback.\n"
+          "Memory-card boot and module-load safety cannot be guaranteed by desktop build or simulation.\n")
+          PY
+          cd review/staging
+          zip -q -r ../MFilm-V4.8-UIFIX3-50D109-MODULE-CANDIDATE-REVIEW-ONLY.zip .
+          cd ..
+          unzip -l MFilm-V4.8-UIFIX3-50D109-MODULE-CANDIDATE-REVIEW-ONLY.zip
+      - name: Upload review package and diagnostics (not camera approved)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MFilm-V4.8-UIFIX3-50D109-MODULE-REVIEW-ONLY
+          path: |
+            review/*.zip
+            review/*.txt
+            review/*.log
+            review/*.json
+          retention-days: 14
+
+      - name: Prepare camera-only download, matching GPL source and manifest
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          m=Path("review/uifix3-filmos.mo")
+          assert m.stat().st_size==285700
+          assert sha256(m.read_bytes()).hexdigest()=="d26b83756c784b1dba12221edaa35d52b899e25adfaae0ea2569ef83f44411cc"
+          PY
+          mkdir -p dist/module/ML/modules dist/source/mfilm-camera-source dist/source/patch-scripts
+          cp review/uifix3-filmos.mo dist/module/ML/modules/filmos.mo
+          cp INSTALLATION.txt dist/module/README_FIRST.txt
+          cp LICENSE THIRD_PARTY.md dist/module/
+          (cd dist/module && zip -qr ../ClassicFrameLab_EOS50D_UIFix3_Module_Only.zip .)
+          rsync -a --exclude=.git --exclude=out --exclude=__pycache__ \
+            --exclude='*.pyc' --exclude='*.cr2' --exclude='*.CR2' --exclude='*.dng' \
+            --exclude='*.DNG' --exclude='*.exe' --exclude='*.EXE' \
+            "$HOME/ml/mfilm/ml-dev/" dist/source/mfilm-camera-source/ml-dev/
+          for file in LICENSE THIRD_PARTY.md PORTING.md TESTING.md VERSION README.md; do
+            if test -f "$HOME/ml/mfilm/$file"; then
+              cp "$HOME/ml/mfilm/$file" dist/source/mfilm-camera-source/
+            fi
+          done
+          cp scripts/*.py dist/source/patch-scripts/
+          cp docs/SOURCE_AND_BUILD.md dist/source/
+          (cd dist/source && zip -qr ../EOS50D_UIFix3_Camera_Source.zip .)
+          (cd dist && sha256sum ClassicFrameLab_EOS50D_UIFix3_Module_Only.zip EOS50D_UIFix3_Camera_Source.zip > ClassicFrameLab_EOS50D_UIFix3_SHA256.txt)
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from hashlib import sha256
+          import re
+          for p in Path("dist").glob("*.zip"):
+              with ZipFile(p) as z:
+                  assert z.testzip() is None
+                  names=z.namelist()
+                  assert not any(n.lower().endswith((".exe",".dll",".dmg",".cr2",".dng",".arw",".raf")) for n in names)
+                  if "Module" in p.name:
+                      m=z.read("ML/modules/filmos.mo")
+                      assert len(m)==285700
+                      assert sha256(m).hexdigest()=="d26b83756c784b1dba12221edaa35d52b899e25adfaae0ea2569ef83f44411cc"
+                  else:
+                      assert "mfilm-camera-source/LICENSE" in names
+                      assert "patch-scripts/apply_50d_uifix3.py" in names
+          for p in Path("scripts").glob("*.py"):
+              txt=p.read_text()
+              assert not re.search(r'[\w.+-]+@(gmail|hotmail|yahoo|outlook)\.[\w.-]+',txt,re.I)
+              assert not re.search(r'[A-Z]:\\Users\\',txt,re.I)
+          print("Camera-only ZIP / GPL source / privacy validation PASS")
+          PY
+      - name: Upload official camera-only release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: EOS50D-UIFIX3-CAMERA-RELEASE-ASSETS
+          path: |
+            dist/ClassicFrameLab_EOS50D_UIFix3_Module_Only.zip
+            dist/EOS50D_UIFix3_Camera_Source.zip
+            dist/ClassicFrameLab_EOS50D_UIFix3_SHA256.txt
+          retention-days: 90
+      - name: Stage GitHub prerelease while project is PRIVATE
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO" --jq .private)" = true
+          tag=v4.8-uifix3-beta
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.zip dist/ClassicFrameLab_EOS50D_UIFix3_SHA256.txt --clobber
+          else
+            gh release create "$tag" dist/*.zip dist/ClassicFrameLab_EOS50D_UIFix3_SHA256.txt \
+              --title 'M-Film for Canon EOS 50D — V4.8 UI-Fix3 Community Beta' \
+              --notes-file RELEASE_NOTES.md --prerelease
+          fi
+          echo "PRIVATE prerelease verified"
